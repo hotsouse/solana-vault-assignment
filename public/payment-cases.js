@@ -170,7 +170,7 @@ function captureForm(form) {
   model.network = form.elements.network.value;
   model.signature = form.elements.signature.value.trim();
   model.amount = form.elements.amount.value;
-  if (model.verification?.network !== model.network || model.verification.signature !== model.signature) {
+  if (model.verification?.network !== model.network || model.verification?.signature !== model.signature) {
     model.verification = null;
   }
 }

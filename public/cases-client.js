@@ -113,7 +113,7 @@ export async function loadCases(connection, web3, idl, owner, minContextSlot) {
 
 export async function devnetConnection(web3, idl, configuredProgram) {
   if (configuredProgram !== idl.address) throw Error('The configured Devnet program and client IDL addresses differ.');
-  const connection = new web3.Connection(DEVNET_RPC, { commitment: 'confirmed', disableRetryOnRateLimit: true });
+  const connection = new web3.Connection(DEVNET_RPC, 'confirmed');
   if (await connection.getGenesisHash() !== DEVNET_GENESIS) throw Error('The connection is not Solana Devnet.');
   const account = await connection.getAccountInfo(new web3.PublicKey(idl.address), 'confirmed');
   if (!account?.executable) throw Error('The configured program is not executable on Solana Devnet.');
