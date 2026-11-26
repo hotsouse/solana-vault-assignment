@@ -9,6 +9,7 @@ test('browser module renders overview using a minimal DOM shell',async()=>{
   await import('../public/app.js');
   assert.match(html,/When payment systems disagree/);
   assert.match(html,/Recent investigations/);
+  assert.match(html,/Payment Cases/);
   assert.match(html,/SIMULATION|Explore sample case/);
   for(const key of ['click','submit','change','input','keydown'])assert.equal(typeof handlers[key],'function');
   delete globalThis.document;delete globalThis.localStorage;delete globalThis.window;
