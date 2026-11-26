@@ -10,3 +10,4 @@ target
 **/id.json
 *.pem
 *.key
+.chaincase-local
