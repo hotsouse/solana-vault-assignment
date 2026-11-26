@@ -10,11 +10,13 @@
 
 ![Solana](https://img.shields.io/badge/Solana-Devnet%20%2B%20Mainnet-6B46C1) ![Node.js](https://img.shields.io/badge/Node.js-20.11%2B-43853D) ![License](https://img.shields.io/badge/License-MIT-blue) ![Colosseum](https://img.shields.io/badge/Colosseum-2026-black) ![Status](https://img.shields.io/badge/Status-Hackathon%20MVP-orange)
 
-[Features](#features) · [Architecture](#architecture) · [Quick Start](#start-in-3-steps) · [Testing](#testing) · [Limitations](#limitations-and-threat-model)
+[Features](#features) · [Architecture](#architecture) · [Quick Start](#start-in-3-steps) · [Testing](#testing) · [Limitations](#limitations-and-threat-model) · [Week 14 Payment Cases](#week-14--payment-cases)
 
 </div>
 
 ---
+
+> The original hackathon documentation below describes the read-only investigation workspace. The Week 14 section covers the Devnet Payment Cases extension.
 
 > **Hackathon submission:** Colosseum Crypto World's Fair 2026 — Payments & Remittance. ChainCase is an early-stage, read-only MVP, **not** a payment gateway, custody solution, settlement certificate, or production-ready financial system.
 
@@ -272,3 +274,100 @@ MIT. Created for the 2026 Colosseum Crypto World's Fair hackathon. This project 
 ## UX redesign and demo verification
 
 See [delivery notes](docs/REDESIGN_DELIVERY.md) for changed files, 55 passing tests, responsive browser review, live Devnet verification, report artifacts and the recording workflow. The investigation interface now includes three evidence sources, contextual next steps, CSV/JSON claim imports, per-source provenance and a printable business report.
+
+## Week 14 — Payment Cases
+
+ChainCase helps teams investigate discrepancies between a Solana payment and merchant or provider records. The original workspace reads and reconciles finalized SPL transfers, preserves the source of user claims, and exports reports. Payment Cases adds a public record of an evidence commitment and a refundable educational deposit in test SOL.
+
+**Solana Devnet program ID** — `6trMYLqv7JE3WrztBTpbjrzLQxtm8UFsk7eT5Fvg26tq`. The program is executable and the deployed binary matches the local build. [Program in Devnet Explorer](https://explorer.solana.com/address/6trMYLqv7JE3WrztBTpbjrzLQxtm8UFsk7eT5Fvg26tq?cluster=devnet) · [Deployment transaction](https://explorer.solana.com/tx/2SdV3NKdG9KdGbG5k6DLGQ1xG1hcuqQDLL735b7Q1K9y1KPjk2hoijh7oUMXLYuYLRvxqmN1BxYW4siqxfA7dPi4?cluster=devnet) · [Week 14 Devnet evidence](docs/WEEK14_DEVNET_EVIDENCE.md).
+
+### Run in the classroom
+
+Use Node.js 22 and Phantom on a desktop browser. From the project root:
+
+```bash
+npm ci
+npm start
+```
+
+Open [localhost:3000](http://localhost:3000) and select **Payment Cases**. The original **Investigations** screen continues to run with its own Devnet and Mainnet read-only RPC selection. Payment Cases uses the verified Devnet program address from the bundled IDL by default. Use the configuration shown under deployment for a fresh deployment.
+
+1. Enable Testnet Mode in Phantom and select Solana Devnet. Fund the wallet with Devnet test SOL, then connect and verify its displayed balance.
+2. Enter a real transaction signature, select its source network and choose **Look up transaction**. The lookup shows finality, slot and parsed SPL transfer count. A finalized successful source transaction enables case creation. Its payment validity is still a separate investigation. [Verified demo source transaction](https://explorer.solana.com/tx/37ugZfD8RFUH36owVBds3X47WLxkkTdj5K6Mb6NJhFKUYiNmT8VXcQLkjkquheC9RAXxbGePwfVnr7egANEKSYMw?cluster=devnet).
+3. Choose a refundable deposit from 0.001 to 0.01 SOL. Create the case and confirm the transaction in Phantom. Fees and the permanent account’s rent are charged separately.
+4. In **My Cases**, select a small evidence file and submit its hash. Finalize the current commitment, then close to recover the deposit. An open case also offers **Cancel and refund**.
+5. Follow the transaction and case PDA links in Devnet Explorer. The closed PDA and its evidence commitment remain readable.
+
+### Program and evidence architecture
+
+The Anchor 0.31.1 program derives each 163-byte `PaymentCase` PDA from `["payment_case", owner_pubkey, case_id_bytes]` under the program ID. The UI samples a 16-byte case ID from browser cryptographic randomness. Anchor enforces unique account initialization for each owner and ID pair. A successful case creation allocates the PDA with the owner as rent payer and transfers the deposit from that signer by System Program CPI.
+
+```mermaid
+flowchart LR
+  Owner["Owner wallet · signer"]
+  Program["chaincase_cases · Anchor program"]
+  Case["PaymentCase PDA · owner, ID, commitments, status, timestamps, deposit"]
+  Owner -->|"Signed create, update, finalize, close"| Program
+  Program -->|"Initializes and owns account"| Case
+  Owner -->|"Creation rent + test SOL deposit"| Case
+  Case -->|"Exact recorded deposit on closure"| Owner
+```
+
+| Instruction | Permitted input state | Result |
+|---|---|---|
+| `create_case` | No existing PDA for owner and ID | Sets Open and transfers 1,000,000–10,000,000 lamports into the PDA |
+| `submit_evidence` | Open | Replaces the current evidence commitment and records the update time |
+| `finalize_evidence` | Open | Sets Finalized, locks the commitment and records the time |
+| `close_case` | Open or Finalized | Returns the recorded deposit once to the signing owner and retains the account and rent reserve |
+
+The case stores a source-network enum and an immutable SHA-256 reference. The reference preimage is UTF-8 `chaincase:transaction:v1\n<network>\n<signature>` using literal newline separators and the source codes `devnet` and `mainnet-beta`. The initial evidence commitment equals that reference. Submitting a file replaces the current commitment with the SHA-256 of its raw bytes. The browser keeps file contents local. The PDA retains the latest commitment and timestamps. Earlier submissions can be inspected in transaction history while RPC history is available. A commitment and its finalization document registration and locking by the owner. Claims and real-world events require independent verification.
+
+Anchor checks the signer, program ownership, account type, stored owner, PDA seeds and bump. The refund instruction takes the authenticated signer as its sole recipient. The closed status prevents a second refund, and lamport arithmetic is checked. The browser requires a matching IDL and executable Devnet program and waits for confirmation before refreshing balances and cases. Native SOL payments are outside the original SPL reconciliation parser. The program demonstrates deposit custody on Devnet with test SOL only. This is an educational feature and has no independent professional audit or validated commercial requirement. The deployment's upgrade authority can replace program code and must be protected.
+
+### Build and automated tests
+
+Install Anchor CLI **0.31.1**, Agave CLI **4.0.0**, Rust and Node **22**. SBF platform-tools **v1.54** and SBPF **v0** were verified. From the project root:
+
+```bash
+npm ci
+npm test
+npm run smoke
+anchor build --no-idl -- --tools-version v1.54 --arch v0
+anchor idl build -o target/idl/chaincase_cases.json
+cmp public/cases-idl.json target/idl/chaincase_cases.json
+```
+
+In a separate terminal, launch the built program in a new local ledger:
+
+```bash
+solana-test-validator --ledger "$(mktemp -d)" --bind-address 127.0.0.1 \
+  --bpf-program 6trMYLqv7JE3WrztBTpbjrzLQxtm8UFsk7eT5Fvg26tq target/deploy/chaincase_cases.so
+```
+
+Run `npm run test:program` from the project root. Tests use local validator SOL. The deployed UI remains restricted to public Devnet. The browser SDK is served by the existing Node server from the pinned npm package.
+
+### Deploy a new instance to Devnet
+
+Use an authorized, funded Devnet payer. For a fresh program address, generate **one** local program keypair in the ignored `target/deploy/` directory, then run `anchor keys sync`. Check that both network entries in `Anchor.toml` match `declare_id!`.
+
+```bash
+mkdir -p target/deploy target/idl
+solana-keygen new --outfile target/deploy/chaincase_cases-keypair.json
+anchor keys sync
+anchor build --no-idl -- --tools-version v1.54 --arch v0
+anchor idl build -o public/cases-idl.json
+solana --url devnet --keypair /secure/path/devnet-payer.json --commitment finalized \
+  program deploy --use-rpc --program-id target/deploy/chaincase_cases-keypair.json \
+  target/deploy/chaincase_cases.so
+PROGRAM_ID="$(solana-keygen pubkey target/deploy/chaincase_cases-keypair.json)"
+solana --url devnet --keypair /secure/path/devnet-payer.json program show "$PROGRAM_ID"
+CHAINCASE_DEVNET_PROGRAM_ID="$PROGRAM_ID" npm start
+```
+
+Preserve the program keypair and the payer/upgrade authority in secure storage. Keypairs, real environment files and build output are excluded by Git. Use a new program address only for a new instance. A redeployment or upgrade of the existing address requires the corresponding authority.
+
+### Contributions and verification
+
+The supplied history records original uploads by the GitHub author `hotsouse`. Week 14 implementation commits are attributed to Codex. Individual team-member commits and instructor approval for Variant B require separate evidence.
+
+See the [initial audit](docs/WEEK14_INITIAL_AUDIT.md), [implementation report](docs/WEEK14_IMPLEMENTATION_REPORT.md), [test report](docs/WEEK14_TEST_REPORT.md) and [compliance matrix](docs/WEEK14_COMPLIANCE.md).
