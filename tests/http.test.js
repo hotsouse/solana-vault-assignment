@@ -29,7 +29,13 @@ test('has security headers',async()=>{
   const r=await fetch(base+'/');assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.match(r.headers.get('content-security-policy'),/script-src 'self'/);
 });
 
-test('serves the case configuration and matching IDL without leaking RPC credentials', async () => {
+test('serves the case configuration and matching IDL without leaking RPC credentials', async t => {
+  const original = process.env.CHAINCASE_DEVNET_PROGRAM_ID;
+  t.after(() => {
+    if (original === undefined) delete process.env.CHAINCASE_DEVNET_PROGRAM_ID;
+    else process.env.CHAINCASE_DEVNET_PROGRAM_ID = original;
+  });
+  delete process.env.CHAINCASE_DEVNET_PROGRAM_ID;
   const config = await fetch(base + '/api/payment-cases');
   const idl = await fetch(base + '/cases-idl.json');
   assert.equal(config.status, 200);
@@ -38,4 +44,6 @@ test('serves the case configuration and matching IDL without leaking RPC credent
   const vendor = await fetch(base + '/vendor/solana-web3.js', { method: 'HEAD' });
   assert.equal(vendor.status, 200);
   assert.match(vendor.headers.get('content-type'), /javascript/);
+  process.env.CHAINCASE_DEVNET_PROGRAM_ID = '';
+  assert.deepEqual(await fetch(base + '/api/payment-cases').then(response => response.json()), { programId: null });
 });
