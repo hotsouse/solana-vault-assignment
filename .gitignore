@@ -4,3 +4,12 @@ node_modules/
 .DS_Store
 coverage/
 *.log
+/target/
+/.anchor/
+.env.*
+!.env.example
+**/*-keypair.json
+**/keypair.json
+**/id.json
+*.pem
+*.key

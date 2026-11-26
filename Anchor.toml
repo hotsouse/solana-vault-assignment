@@ -1,0 +1,13 @@
+[toolchain]
+anchor_version = "0.31.1"
+solana_version = "2.1.0"
+
+[programs.localnet]
+chaincase_cases = "6trMYLqv7JE3WrztBTpbjrzLQxtm8UFsk7eT5Fvg26tq"
+
+[programs.devnet]
+chaincase_cases = "6trMYLqv7JE3WrztBTpbjrzLQxtm8UFsk7eT5Fvg26tq"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"

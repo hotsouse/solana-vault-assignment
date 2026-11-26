@@ -1,6 +1,12 @@
-.git
 node_modules
-.env*
-tests
-docs
-*.zip
+.git
+.env
+.env.*
+coverage
+target
+.anchor
+**/*-keypair.json
+**/keypair.json
+**/id.json
+*.pem
+*.key
