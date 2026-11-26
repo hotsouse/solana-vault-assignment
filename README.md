@@ -268,3 +268,7 @@ Read [SECURITY.md](docs/SECURITY.md) before providing any real business data. Hi
 ## License
 
 MIT. Created for the 2026 Colosseum Crypto World's Fair hackathon. This project does not claim endorsement by Colosseum or Solana.
+
+## UX redesign and demo verification
+
+See [delivery notes](docs/REDESIGN_DELIVERY.md) for changed files, 55 passing tests, responsive browser review, live Devnet verification, report artifacts and the recording workflow. The investigation interface now includes three evidence sources, contextual next steps, CSV/JSON claim imports, per-source provenance and a printable business report.
