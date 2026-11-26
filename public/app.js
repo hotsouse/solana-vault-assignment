@@ -34,21 +34,55 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&a
 const short = (v, n=10) => v && v.length > n + 4 ? `${v.slice(0,n)}…${v.slice(-4)}` : (v || '—');
 const fmtDate = (v) => { try { return new Intl.DateTimeFormat('en-US',{ month:'short', day:'numeric', year:'numeric' }).format(new Date(v)); } catch { return '—'; } };
 const prettyTime = (v) => { try { return new Intl.DateTimeFormat('en-US',{ month:'short', day:'numeric', hour:'2-digit',minute:'2-digit' }).format(new Date(v)); } catch { return '—'; } };
-function loadCases() { try { const c=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); return Array.isArray(c)?c.slice(0,200):[]; } catch { return []; } }
+function readInvestigations() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  const cases = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(cases) || cases.some(item => typeof item?.id !== 'string')) {
+    throw Error('Invalid saved investigation history');
+  }
+  return cases;
+}
+let investigationLoadFailed = false;
+function loadCases() {
+  try { return readInvestigations(); }
+  catch { investigationLoadFailed = true; return []; }
+}
 const state = { page:'overview', cases:loadCases(), selectedId:null, tab:'overview', filter:'', statusFilter:'ALL', busy:false, toastTimer:null, mobileMenu:false };
 const currentCase = () => state.cases.find(c => c.id === state.selectedId);
 const resultOf = (c) => analyzeCase(c, c.evidence, state.cases);
 const statusPill = (status) => `<span class="status-pill ${esc(status.tone)}"><span class="status-dot"></span>${esc(status.label)}</span>`;
 const exampleTag = c => c?.demo ? '<span class="demo-tag">SIMULATION</span>' : '';
-function persist() { try { localStorage.setItem(STORAGE_KEY,JSON.stringify(state.cases.slice(0,200))); return true; } catch { toast('Browser storage is full or disabled. Export your cases to retain them.'); return false; } }
 function toast(message) {
   const node = document.createElement('div'); node.className='toast';node.setAttribute('role','status');node.textContent=message;
   document.body.append(node); setTimeout(()=>node.remove(),4600);
 }
-function save(c) {
-  c.updatedAt = new Date().toISOString();
-  state.cases = [c,...state.cases.filter(item=>item.id !== c.id)].slice(0,200);
-  persist();
+async function persistInvestigation(change) {
+  // Serialize same-origin writes and apply each change to the latest saved history.
+  const write = () => {
+    const next = change(readInvestigations());
+    if (!next) return false;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    state.cases = next;
+    return true;
+  };
+  try {
+    const locks = globalThis.navigator?.locks;
+    return locks ? await locks.request(STORAGE_KEY, write) : write();
+  } catch {
+    toast('Investigation changes could not be saved. Check browser storage and try again.');
+    return false;
+  }
+}
+function save(c, update) {
+  return persistInvestigation(cases => {
+    const existing = cases.find(item => item.id === c.id);
+    if (update && !existing) {
+      toast('This investigation is no longer in the saved history.');
+      return null;
+    }
+    const record = update ? { ...existing, ...update(existing) } : c;
+    return [{ ...record, updatedAt: new Date().toISOString() }, ...cases.filter(item => item.id !== c.id)];
+  });
 }
 function render(options={}) {
   const pageNames = { overview:'Overview', investigations:'Investigations', new:'New investigation', case:'Case investigation', guide:'How it works', payments:'Payment Cases' };
@@ -118,7 +152,7 @@ function makeDemo(kind='conflict') {
 }
 function switchPage(page){state.page=page;state.mobileMenu=false; if(page==='case') state.tab='overview';render()}
 function download(name,content,mime='application/json'){const blob=new Blob([content],{type:mime});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-async function verify(c){state.busy=true;render({keepScroll:true}); try {const response=await fetch('/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({signature:c.signature,network:c.network})});const data=await response.json();if(!response.ok)throw Error(data.error||`Verification returned ${response.status}`);c.evidence=data;c.lastVerificationError=null;c.verifiedAt=new Date().toISOString();save(c);toast('Blockchain evidence retrieved and analysis updated.');}catch(e){c.lastVerificationError=e.message;save(c);toast(`Verification not completed: ${e.message}`);}finally{state.busy=false;render({keepScroll:true});}}
+async function verify(c){state.busy=true;render({keepScroll:true}); try {const response=await fetch('/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({signature:c.signature,network:c.network})});const data=await response.json();if(!response.ok)throw Error(data.error||`Verification returned ${response.status}`);if(await save(c,()=>({evidence:data,lastVerificationError:null,verifiedAt:new Date().toISOString()})))toast('Blockchain evidence retrieved and analysis updated.');}catch(e){await save(c,()=>({lastVerificationError:e.message}));toast(`Verification not completed: ${e.message}`);}finally{state.busy=false;render({keepScroll:true});}}
 function isPubkey(text){return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text)}
 function createFromForm(form){const data=Object.fromEntries(new FormData(form));for(const k of ['merchantName','orderId','signature','destination','mint','expectedAmount']) data[k]=String(data[k]||'').trim();
   if(!data.merchantName||!data.orderId)throw Error('Merchant name and order ID are required');
@@ -127,7 +161,13 @@ function createFromForm(form){const data=Object.fromEntries(new FormData(form));
   if(!/^(0|[1-9]\d{0,17})(\.\d{1,18})?$/.test(data.expectedAmount)||Number(data.expectedAmount)<=0)throw Error('Expected amount must be a positive decimal');
   return {id:crypto.randomUUID(),merchantName:data.merchantName.slice(0,80),orderId:data.orderId.slice(0,80),signature:data.signature,network:data.network,expectedAmount:data.expectedAmount,destination:data.destination,mint:data.mint,merchantStatus:normalizeStatus(data.merchantStatus),providerStatus:normalizeStatus(data.providerStatus),note:String(data.note||'').slice(0,1000),createdAt:new Date().toISOString(),recordSource:'MANUALLY_ENTERED',demo:false,evidence:null};
 }
-async function handleCSV(file) {const c=currentCase();if(!c)return;if(file.size>64*1024)throw Error('Claim file larger than 64 KB is not supported');const text=await file.text();const isJson=file.name.toLowerCase().endsWith('.json');const imported=isJson?JSON.parse(text):null;const parsed=isJson?(Array.isArray(imported)?imported:[imported]):parseCsv(text);if(parsed.some(row=>!row||typeof row.order_id!=='string'||typeof row.merchant_status!=='string'||typeof row.provider_status!=='string'))throw Error('Each record requires order_id, merchant_status and provider_status strings');const found=parsed.filter(x=>x.order_id===c.orderId);if(found.length!==1)throw Error(`Expected exactly one CSV row for ${c.orderId}, found ${found.length}`);const row=found[0];for(const key of ['merchant_status','provider_status'])if(!['PAID','FAILED','PENDING','UNKNOWN'].includes(row[key].toUpperCase()))throw Error(`Unrecognized ${key} in matching CSV row`);c.merchantStatus=normalizeStatus(row.merchant_status);c.providerStatus=normalizeStatus(row.provider_status);c.recordSource=file.name.toLowerCase().endsWith('.json')?'IMPORTED_JSON':'IMPORTED_CSV';c.claimFileName=String(file.name).slice(0,180);c.claimImportedAt=new Date().toISOString();c.claimOrigins={merchantStatus:{source:c.recordSource,fileName:c.claimFileName,updatedAt:c.claimImportedAt},providerStatus:{source:c.recordSource,fileName:c.claimFileName,updatedAt:c.claimImportedAt}};save(c);toast('Records imported. External statuses remain user-supplied claims.');render({keepScroll:true});}
+async function handleCSV(file) {const c=currentCase();if(!c)return;if(file.size>64*1024)throw Error('Claim file larger than 64 KB is not supported');const text=await file.text();const isJson=file.name.toLowerCase().endsWith('.json');const imported=isJson?JSON.parse(text):null;const parsed=isJson?(Array.isArray(imported)?imported:[imported]):parseCsv(text);if(parsed.some(row=>!row||typeof row.order_id!=='string'||typeof row.merchant_status!=='string'||typeof row.provider_status!=='string'))throw Error('Each record requires order_id, merchant_status and provider_status strings');const found=parsed.filter(x=>x.order_id===c.orderId);if(found.length!==1)throw Error(`Expected exactly one CSV row for ${c.orderId}, found ${found.length}`);const row=found[0];for(const key of ['merchant_status','provider_status'])if(!['PAID','FAILED','PENDING','UNKNOWN'].includes(row[key].toUpperCase()))throw Error(`Unrecognized ${key} in matching CSV row`);const merchantStatus=normalizeStatus(row.merchant_status),providerStatus=normalizeStatus(row.provider_status);
+  const recordSource=file.name.toLowerCase().endsWith('.json')?'IMPORTED_JSON':'IMPORTED_CSV';
+  const claimFileName=String(file.name).slice(0,180),claimImportedAt=new Date().toISOString();
+  const origin={source:recordSource,fileName:claimFileName,updatedAt:claimImportedAt};
+  if(await save(c,()=>({merchantStatus,providerStatus,recordSource,claimFileName,claimImportedAt,
+    claimOrigins:{merchantStatus:origin,providerStatus:origin}})))toast('Records imported. External statuses remain user-supplied claims.');
+  render({keepScroll:true});}
 function summaryText(c){const a=resultOf(c);return `ChainCase | Case ${c.orderId}\nAssessment: ${a.status.label} (${a.status.code})\nMerchant: ${c.merchantName}\nSolana network: ${c.network}\nTransaction: ${c.signature}\nEvidence source: ${a.dataOrigin}\nMerchant claim: ${normalizeStatus(c.merchantStatus)}\nProvider claim: ${normalizeStatus(c.providerStatus)}\nNote: onchain evidence does not establish merchant settlement.`}
 
 document.addEventListener('click',async(event)=>{
@@ -137,9 +177,9 @@ document.addEventListener('click',async(event)=>{
   const target=event.target.closest('[data-action]');if(!target)return;
   const action=target.dataset.action;const c=currentCase();
   if(action==='menu'){state.mobileMenu=!state.mobileMenu;render({keepScroll:true});return;}
-  if(action==='demo'){const sample=makeDemo(['conflict','short','aligned'].includes(target.dataset.kind)?target.dataset.kind:'conflict');save(sample);state.selectedId=sample.id;switchPage('case');toast('Simulation loaded. This case contains no real transaction.');return;}
+  if(action==='demo'){const sample=makeDemo(['conflict','short','aligned'].includes(target.dataset.kind)?target.dataset.kind:'conflict');if(!await save(sample))return;state.selectedId=sample.id;switchPage('case');toast('Simulation loaded. This case contains no real transaction.');return;}
   if(action==='verify'&&c&&!state.busy){await verify(c);return;}
-  if(action==='delete'&&c){if(confirm(`Delete case ${c.orderId} from this browser?`)){state.cases=state.cases.filter(x=>x.id!==c.id);persist();state.selectedId=null;switchPage('investigations');toast('Case deleted.');}return;}
+  if(action==='delete'&&c){if(confirm(`Delete case ${c.orderId} from this browser?`)){if(!await persistInvestigation(cases=>cases.filter(x=>x.id!==c.id)))return;state.selectedId=null;switchPage('investigations');toast('Case deleted.');}return;}
   if(action==='import-csv'){document.getElementById('csv-file')?.click();return;}
   if(action==='download-template'&&c){const clean = v=>'"'+String(v).replace(/"/g,'""')+'"';download('chaincase-status-template.csv',`order_id,merchant_status,provider_status\n${clean(c.orderId)},FAILED,PAID\n`,'text/csv;charset=utf-8');return;}
   if(action==='download-report'&&c){download(`chaincase-${c.orderId.replace(/[^\w-]/g,'_')}.json`,JSON.stringify(buildExport(c,resultOf(c)),null,2));return;}
@@ -148,12 +188,20 @@ document.addEventListener('click',async(event)=>{
   if(action==='copy-transaction'&&c){try{await navigator.clipboard.writeText(c.signature);toast('Transaction signature copied.');}catch{toast('Clipboard unavailable. Select the signature in transaction details.');}return;}
   if(action==='copy-summary'&&c){try{await navigator.clipboard.writeText(summaryText(c));toast('Case summary copied.');}catch{toast('Clipboard unavailable. Use Download evidence JSON instead.');}return;}
 });
-document.addEventListener('submit',async(event)=>{if(event.target?.id!=='new-case-form')return;event.preventDefault();if(state.busy)return;try{const c=createFromForm(event.target);save(c);state.selectedId=c.id;state.page='case';state.tab='overview';render();await verify(c);}catch(e){let error=document.getElementById('form-error');if(!error){error=document.createElement('div');error.id='form-error';error.className='warning-note';error.setAttribute('role','alert');event.target.prepend(error);}error.textContent=e.message;error.setAttribute('tabindex','-1');error.focus();}});
+let creatingInvestigation = false;
+document.addEventListener('submit',async(event)=>{if(event.target?.id!=='new-case-form')return;event.preventDefault();if(state.busy||creatingInvestigation)return;creatingInvestigation=true;try{const c=createFromForm(event.target);if(!await save(c))return;state.selectedId=c.id;state.page='case';state.tab='overview';render();await verify(c);}catch(e){let error=document.getElementById('form-error');if(!error){error=document.createElement('div');error.id='form-error';error.className='warning-note';error.setAttribute('role','alert');event.target.prepend(error);}error.textContent=e.message;error.setAttribute('tabindex','-1');error.focus();}finally{creatingInvestigation=false;}});
 document.addEventListener('change',async(event)=>{
   if(event.target?.id==='status-filter'){state.statusFilter=event.target.value;render({keepScroll:true});return;}
-  if(event.target?.dataset?.claim){const c=currentCase();if(!c)return;const key=event.target.dataset.claim;if(!['merchantStatus','providerStatus'].includes(key))return;const origins=c.claimOrigins||{merchantStatus:{source:c.recordSource||'MANUALLY_ENTERED',fileName:c.claimFileName},providerStatus:{source:c.recordSource||'MANUALLY_ENTERED',fileName:c.claimFileName}};c[key]=normalizeStatus(event.target.value);c.claimOrigins={...origins,[key]:{source:'MANUALLY_MODIFIED',updatedAt:new Date().toISOString()}};c.recordSource='MANUALLY_MODIFIED';save(c);render({keepScroll:true});toast('External claim updated.');return;}
+  if(event.target?.dataset?.claim){const c=currentCase();if(!c)return;const key=event.target.dataset.claim;if(!['merchantStatus','providerStatus'].includes(key))return;const value=normalizeStatus(event.target.value);
+    const changed=await save(c,current=>{
+      const origins=current.claimOrigins||{merchantStatus:{source:current.recordSource||'MANUALLY_ENTERED',fileName:current.claimFileName},providerStatus:{source:current.recordSource||'MANUALLY_ENTERED',fileName:current.claimFileName}};
+      return {[key]:value,claimOrigins:{...origins,[key]:{source:'MANUALLY_MODIFIED',updatedAt:new Date().toISOString()}},recordSource:'MANUALLY_MODIFIED'};
+    });
+    if(changed)toast('External claim updated.');
+    render({keepScroll:true});return;}
   if(event.target?.id==='csv-file'){const file=event.target.files[0];if(!file)return;try{await handleCSV(file);}catch(e){toast('Records not imported: '+e.message);}return;}
 });
 document.addEventListener('input',(event)=>{if(event.target?.id==='case-search'){state.filter=event.target.value;const host=document.getElementById('table-host');const list=filteredCases();if(host)host.innerHTML=list.length?casesTable(list):'<div class="empty-state"><h3>No matches</h3><p>Try a different query.</p></div>';}});
 document.addEventListener('keydown',(event)=>{const row=event.target.closest('[data-open-case]');if(row&&(event.key==='Enter'||event.key===' ')){event.preventDefault();row.click();}});
 render();
+if(investigationLoadFailed)toast('Saved investigation history could not be read. Check browser storage before making changes.');
