@@ -79,7 +79,6 @@ function row(c){const a=resultOf(c);return `<tr tabindex="0" data-open-case="${e
 function casesTable(cases){return cases.length?`<div class="table-scroll"><table class="case-table"><thead><tr><th>Order / merchant</th><th>Network</th><th>Expected amount</th><th>Blockchain result</th><th>Reconciliation</th><th>Last updated</th><th></th></tr></thead><tbody>${cases.map(row).join('')}</tbody></table></div>`:emptyState()}
 
 function overviewPage(){
-  
   const review=state.cases.filter(c=>['NEEDS_PROVIDER_REVIEW','MISMATCH','ONCHAIN_FAILED'].includes(resultOf(c).status.code));
   const incomplete=state.cases.filter(c=>['INCONCLUSIVE','AWAITING_FINALITY'].includes(resultOf(c).status.code));
   const verified=state.cases.filter(c=>c.evidence?.source==='LIVE_RPC'&&resultOf(c).verifiedTransfer?.actualAmount===resultOf(c).verifiedTransfer?.expectedAmount&&Boolean(resultOf(c).verifiedTransfer));
