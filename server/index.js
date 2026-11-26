@@ -2,11 +2,12 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifyTransaction } from './rpc.js';
+import { isSolanaAddress, verifyTransaction } from './rpc.js';
 
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const assets = resolve(root, 'public');
 const types = { '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.svg':'image/svg+xml', '.json':'application/json' };
+const web3Browser = resolve(root, 'node_modules/@solana/web3.js/lib/index.iife.min.js');
 const attempts = new Map();
 const RATE_WINDOW = 60_000;
 
@@ -15,7 +16,7 @@ function response(res, status, body, extra = {}) {
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
     'x-frame-options': 'DENY',
-    'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.devnet.solana.com; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     'cache-control': 'no-store',
     ...extra,
   };
@@ -37,6 +38,14 @@ export function createAppServer() {
     try {
       const path = new URL(req.url || '/', 'http://localhost').pathname;
       if (path === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true, product: 'ChainCase', persistence: 'browser-local', solana: 'read-only' });
+      if (path === '/api/payment-cases' && req.method === 'GET') {
+        const address = process.env.CHAINCASE_DEVNET_PROGRAM_ID;
+        return json(res, 200, { programId: isSolanaAddress(address) ? address : null });
+      }
+      if (path === '/vendor/solana-web3.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+        const body = await readFile(web3Browser);
+        return response(res, 200, req.method === 'HEAD' ? '' : body, { 'content-type': types['.js'] });
+      }
       if (path === '/api/verify' && req.method === 'POST') {
         const ip = req.socket.remoteAddress || 'unknown';
         const now = Date.now();

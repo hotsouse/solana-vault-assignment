@@ -1,5 +1,6 @@
 import { analyzeCase, buildExport, normalizeStatus, investigationGuidance, statusDescription } from './engine.js';
 import { parseCsv } from './csv.js';
+import { mountPaymentCases, paymentCasesShell } from './payment-cases.js';
 
 const STORAGE_KEY = 'chaincase:v1:cases';
 const ICONS = {
@@ -50,24 +51,26 @@ function save(c) {
   persist();
 }
 function render(options={}) {
-  const pageNames = { overview:'Overview', investigations:'Investigations', new:'New investigation', case:'Case investigation', guide:'How it works' };
+  const pageNames = { overview:'Overview', investigations:'Investigations', new:'New investigation', case:'Case investigation', guide:'How it works', payments:'Payment Cases' };
   const navItem=(page,name,iconName)=>`<button class="side-link ${state.page===page?'active':''}" data-page="${page}" aria-current="${state.page===page?'page':'false'}">${icon(iconName)}<span>${name}</span></button>`;
   let body;
   if(state.page==='overview')body=overviewPage();
   else if(state.page==='investigations')body=investigationsPage();
   else if(state.page==='new')body=newPage();
   else if(state.page==='case')body=casePage();
+  else if(state.page==='payments')body=paymentCasesShell;
   else body=guidePage();
   document.getElementById('app').innerHTML=`
   <div class="app-shell">
     <aside class="sidebar ${state.mobileMenu?'open':''}" id="side-nav">
       <div class="brand"><span class="brand-mark"><svg viewBox="0 0 34 34" fill="none" aria-hidden="true"><path d="M22 6h-6C9 6 5 11 5 17s4 11 11 11h6" stroke="#d5effe" stroke-width="5" stroke-linecap="round"/><path d="M15 17h15" stroke="#82dcd1" stroke-width="4" stroke-linecap="round"/></svg></span><div><div class="brand-name">ChainCase</div><div class="brand-sup">Payment intelligence</div></div></div>
-      <div><div class="side-section-label">Workspace</div><div class="side-links">${navItem('overview','Overview','layout')}${navItem('investigations','Investigations','layers')}${navItem('new','New investigation','plus')}</div></div>
+      <div><div class="side-section-label">Workspace</div><div class="side-links">${navItem('overview','Overview','layout')}${navItem('investigations','Investigations','layers')}${navItem('new','New investigation','plus')}${navItem('payments','Payment Cases','wallet')}</div></div>
       <div><div class="side-section-label">Resources</div><div class="side-links">${navItem('guide','How it works','info')}</div></div>
-      <div class="sidebar-bottom"><div class="side-note"><strong>${icon('shield',15)} Safe by design</strong><p>Read-only Solana verification. No wallet connection, signatures or custody required.</p></div><div class="side-foot">ChainCase MVP · Version 0.1.0</div></div>
+      <div class="sidebar-bottom"><div class="side-note"><strong>${icon('shield',15)} Safe by design</strong><p>Investigations use read-only Solana verification. Payment Cases use Devnet test SOL.</p></div><div class="side-foot">ChainCase MVP · Version 0.1.0</div></div>
     </aside>
-    <main class="workspace"><header class="topbar"><div style="display:flex;align-items:center;gap:13px"><button class="mobile-menu" data-action="menu" aria-label="Open navigation">${icon('menu')}</button><div><div class="topbar-title">${esc(pageNames[state.page])}</div><div class="topbar-caption">Evidence-first payment operations</div></div></div><div class="topbar-right"><span class="network-pill"><span class="signal"></span>Solana · Read only</span><button class="btn btn-primary" data-page="new">${icon('plus',15)} New case</button></div></header>
+    <main class="workspace"><header class="topbar"><div style="display:flex;align-items:center;gap:13px"><button class="mobile-menu" data-action="menu" aria-label="Open navigation">${icon('menu')}</button><div><div class="topbar-title">${esc(pageNames[state.page])}</div><div class="topbar-caption">Evidence-first payment operations</div></div></div><div class="topbar-right"><span class="network-pill"><span class="signal"></span>${state.page==='payments'?'Solana · Devnet':'Solana · Read only'}</span><button class="btn btn-primary" data-page="new">${icon('plus',15)} New case</button></div></header>
     <div class="content">${body}<div class="footer-note">ChainCase is an investigative tool, not proof of merchant settlement. Records entered by users are not independently authenticated.</div></div></main></div>`;
+  if(state.page==='payments') mountPaymentCases(document.getElementById('payment-cases'));
   if(!options.keepScroll) window.scrollTo({top:0,behavior:'instant'});
 }
 function metric(title,number,foot,i){return `<article class="metric-card"><div class="metric-top"><span>${title}</span><span class="metric-icon">${icon(i,17)}</span></div><div class="metric-num">${number}</div><div class="metric-foot">${foot}</div></article>`}
