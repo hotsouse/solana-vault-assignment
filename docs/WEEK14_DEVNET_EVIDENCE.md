@@ -35,4 +35,4 @@ The create transaction transferred **1,000,000 lamports (0.001 SOL)** in additio
 - Preserved final evidence commitment — `6ac20a41fc7471a11b166fe4d5a446c74f8279f8004b1677b6883414a3b181cf`.
 - Created 2026-11-26 09:27:39 UTC+05. Finalized 2026-11-26 09:27:45 UTC+05. Closed 2026-11-26 09:27:47 UTC+05.
 
-The Chrome run covered the 390 px layout and disconnect. Manual use of the native Phantom approval dialog remains to be demonstrated. The program keypair and upgrade authority are stored in the ignored local directory `.chaincase-local/` with restricted file permissions.
+The Chrome run covered the 390 px layout and disconnect. The project owner subsequently confirmed the native Phantom flow manually on Devnet: connect and view the wallet balance, create a Payment Case and PDA with a 0.001 SOL deposit, submit evidence and see the SHA-256 commitment change, finalize, close and recover the deposit, then reload, reconnect and find the closed case. The program keypair and upgrade authority are stored in the ignored local directory `.chaincase-local/` with restricted file permissions.
