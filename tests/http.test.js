@@ -28,3 +28,14 @@ test('returns not found for private server source',async()=>{
 test('has security headers',async()=>{
   const r=await fetch(base+'/');assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.match(r.headers.get('content-security-policy'),/script-src 'self'/);
 });
+
+test('serves the case configuration and matching IDL without leaking RPC credentials', async () => {
+  const config = await fetch(base + '/api/payment-cases');
+  const idl = await fetch(base + '/cases-idl.json');
+  assert.equal(config.status, 200);
+  assert.equal(idl.status, 200);
+  assert.deepEqual(await config.json(), { programId: (await idl.json()).address });
+  const vendor = await fetch(base + '/vendor/solana-web3.js', { method: 'HEAD' });
+  assert.equal(vendor.status, 200);
+  assert.match(vendor.headers.get('content-type'), /javascript/);
+});

@@ -7,6 +7,7 @@ import { isSolanaAddress, verifyTransaction } from './rpc.js';
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const assets = resolve(root, 'public');
 const types = { '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.svg':'image/svg+xml', '.json':'application/json' };
+const defaultCasesProgram = JSON.parse(await readFile(resolve(assets, 'cases-idl.json'), 'utf8')).address;
 const web3Browser = resolve(root, 'node_modules/@solana/web3.js/lib/index.iife.min.js');
 const attempts = new Map();
 const RATE_WINDOW = 60_000;
@@ -39,7 +40,7 @@ export function createAppServer() {
       const path = new URL(req.url || '/', 'http://localhost').pathname;
       if (path === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true, product: 'ChainCase', persistence: 'browser-local', solana: 'read-only' });
       if (path === '/api/payment-cases' && req.method === 'GET') {
-        const address = process.env.CHAINCASE_DEVNET_PROGRAM_ID;
+        const address = process.env.CHAINCASE_DEVNET_PROGRAM_ID ?? defaultCasesProgram;
         return json(res, 200, { programId: isSolanaAddress(address) ? address : null });
       }
       if (path === '/vendor/solana-web3.js' && (req.method === 'GET' || req.method === 'HEAD')) {
