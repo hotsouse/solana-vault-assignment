@@ -367,3 +367,16 @@ CHAINCASE_DEVNET_PROGRAM_ID="$PROGRAM_ID" npm start
 <a id="contributions-and-verification"></a>
 
 
+
+## Week 15 — Solana Demo Day
+
+Материалы для демонстрации и защиты ChainCase на РК2:
+
+- [Сценарий выступления на 6 минут 30 секунд](docs/week-15/DEMO_SCRIPT.md)
+- [Архитектура и аккаунты](docs/week-15/ARCHITECTURE.md) · [Схема PNG](docs/week-15/ARCHITECTURE.png)
+- [Подтверждённые транзакции Devnet](docs/week-15/DEVNET_EVIDENCE.md)
+- [Результаты ранее выполненных тестов](docs/week-15/TEST_REPORT.md)
+- [Вопросы и ответы для защиты](docs/week-15/QA.md)
+- [План резервной видеозаписи](docs/week-15/DEMO_VIDEO.md)
+- [Итоговый отчёт Week 15](docs/week-15/WEEK15_REPORT.md)
+- [Содержание презентации на семь слайдов](docs/week-15/PRESENTATION_CONTENT.md)
